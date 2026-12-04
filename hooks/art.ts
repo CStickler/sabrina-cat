@@ -23,25 +23,41 @@ const limb = (d: string, width: number) =>
 const svg = (w: number, h: number, body: string, top = 0) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 ${top} ${w} ${h}">${body}</svg>`
 
-// Front-facing head, centred on (cx, cy); eyes 'open' or 'shut'.
-function head(cx: number, cy: number, eyes: 'open' | 'shut', mouth = '') {
+type Eyes = 'open' | 'shut' | 'happy' | 'grumpy'
+
+const arc = (x1: number, y1: number, qx: number, qy: number, x2: number, y2: number) =>
+  `<path d="M${x1} ${y1} Q${qx} ${qy} ${x2} ${y2}" fill="none" stroke="${LINE}" stroke-width="1.6" stroke-linecap="round"/>`
+
+// Front-facing head, centred on (cx, cy). Eyes: open, shut (sleepy, curved
+// down), happy (^ ^, curved up) or grumpy (open, heavy lids pulled down).
+function head(cx: number, cy: number, eyes: Eyes, mouth = '') {
   const ears =
     `<path d="M${cx - 19} ${cy - 10} L${cx - 20} ${cy - 30} L${cx - 4} ${cy - 18} Z" ${furred}/>` +
     `<path d="M${cx + 19} ${cy - 10} L${cx + 20} ${cy - 30} L${cx + 4} ${cy - 18} Z" ${furred}/>` +
     `<path d="M${cx - 16} ${cy - 14} L${cx - 16.5} ${cy - 25} L${cx - 8} ${cy - 18} Z" fill="${PINK}" opacity=".75"/>` +
     `<path d="M${cx + 16} ${cy - 14} L${cx + 16.5} ${cy - 25} L${cx + 8} ${cy - 18} Z" fill="${PINK}" opacity=".75"/>`
-  const face =
-    eyes === 'open'
-      ? [-9, 9]
-          .map(
-            dx =>
-              `<ellipse cx="${cx + dx}" cy="${cy}" rx="4.8" ry="5.8" fill="${EYE}"/>` +
-              `<ellipse cx="${cx + dx}" cy="${cy + 0.5}" rx="1.7" ry="4.2" fill="${PUPIL}"/>` +
-              `<circle cx="${cx + dx + 1.6}" cy="${cy - 2}" r="1.3" fill="#fff"/>`,
-          )
-          .join('')
-      : `<path d="M${cx - 14} ${cy + 1} Q${cx - 9} ${cy + 5} ${cx - 4} ${cy + 1}" fill="none" stroke="${LINE}" stroke-width="1.6" stroke-linecap="round"/>` +
-        `<path d="M${cx + 4} ${cy + 1} Q${cx + 9} ${cy + 5} ${cx + 14} ${cy + 1}" fill="none" stroke="${LINE}" stroke-width="1.6" stroke-linecap="round"/>`
+  const openEyes = [-9, 9]
+    .map(
+      dx =>
+        `<ellipse cx="${cx + dx}" cy="${cy}" rx="4.8" ry="5.8" fill="${EYE}"/>` +
+        `<ellipse cx="${cx + dx}" cy="${cy + 0.5}" rx="1.7" ry="4.2" fill="${PUPIL}"/>` +
+        `<circle cx="${cx + dx + 1.6}" cy="${cy - 2}" r="1.3" fill="#fff"/>`,
+    )
+    .join('')
+  // lids slanting down toward the nose: the universal cat glare
+  const lids = [-1, 1]
+    .map(
+      s =>
+        `<path d="M${cx + s * 15} ${cy - 7} L${cx + s * 3.5} ${cy - 7} L${cx + s * 3.5} ${cy + 0.5} L${cx + s * 15} ${cy - 2.5} Z" fill="${FUR}"/>` +
+        `<path d="M${cx + s * 3.5} ${cy + 0.5} L${cx + s * 14.5} ${cy - 2.5}" stroke="${LINE}" stroke-width="1.3" stroke-linecap="round"/>`,
+    )
+    .join('')
+  const face = {
+    open: openEyes,
+    grumpy: openEyes + lids,
+    shut: arc(cx - 14, cy + 1, cx - 9, cy + 5, cx - 4, cy + 1) + arc(cx + 4, cy + 1, cx + 9, cy + 5, cx + 14, cy + 1),
+    happy: arc(cx - 14, cy + 2, cx - 9, cy - 4, cx - 4, cy + 2) + arc(cx + 4, cy + 2, cx + 9, cy - 4, cx + 14, cy + 2),
+  }[eyes]
   const nose = `<path d="M${cx - 2.2} ${cy + 7} L${cx + 2.2} ${cy + 7} L${cx} ${cy + 9.5} Z" fill="${PINK}"/>`
   const smile =
     mouth ||
@@ -312,3 +328,91 @@ export const CAPTIONS: Record<Mood, string> = {
 
 /** Every mood is drawn this tall in the band, so the band never changes size. */
 export const BAND_HEIGHT_PX = 120
+
+// ---- Reactions to the Pet button --------------------------------------------
+
+export type Reaction = 'purr' | 'annoyed' | 'away'
+
+// Sitting up, facing you. `tail` is an animateTransform for the tail, about its
+// root at (84, 104); `extra` is drawn last, over her.
+function sitting(eyes: Eyes, mouth: string, tail: string, extra = '') {
+  return (
+    `<g>${limb('M84 104 C108 102 110 78 98 68', 6)}${tail}</g>` +
+    `<ellipse cx="62" cy="88" rx="26" ry="22" ${furred}/>` +
+    `<ellipse cx="53" cy="109" rx="6.5" ry="4.2" ${furred}/><ellipse cx="71" cy="109" rx="6.5" ry="4.2" ${furred}/>` +
+    head(62, 50, eyes, mouth) +
+    extra
+  )
+}
+
+const tailSway = (values: string, dur: number) =>
+  `<animateTransform attributeName="transform" type="rotate" values="${values
+    .split(';')
+    .map(a => `${a} 84 104`)
+    .join(';')}" dur="${dur}s" repeatCount="indefinite"/>`
+
+const heart = (x: number, begin: number) =>
+  `<path d="M0 3 C-6 -2 -4 -7 0 -4 C4 -7 6 -2 0 3 Z" fill="${PINK}" opacity="0">` +
+  `<animate attributeName="opacity" values="0;1;0" dur="2.4s" begin="${begin}s" repeatCount="indefinite"/>` +
+  `<animateTransform attributeName="transform" type="translate" values="${x} 52;${x + 6} 8" dur="2.4s" begin="${begin}s" repeatCount="indefinite"/></path>`
+
+const PURR = svg(
+  150,
+  118,
+  // a contented rumble: the whole cat buzzes very slightly
+  `<g><animateTransform attributeName="transform" type="translate" values="0 0;.7 0;0 0;-.7 0;0 0" dur=".22s" repeatCount="indefinite"/>` +
+    sitting('happy', '', tailSway('0;-6;0', 2.2)) +
+    `</g>` +
+    heart(104, 0) +
+    heart(118, 0.8) +
+    heart(96, 1.6) +
+    `<text x="102" y="74" font-family="sans-serif" font-style="italic" font-size="11" fill="${LINE}">prrr` +
+    `<animate attributeName="opacity" values=".3;1;.3" dur="1.2s" repeatCount="indefinite"/></text>`,
+)
+
+const ANNOYED = svg(
+  150,
+  118,
+  sitting(
+    'grumpy',
+    `<path d="M57 60.5 L67 60.5" stroke="${LINE}" stroke-width="1.3" stroke-linecap="round"/>`,
+    // the flick: sharp, irritated lashes
+    tailSway('0;-28;8;-28;0', 0.55),
+    `<text x="98" y="30" font-family="sans-serif" font-weight="bold" font-size="13" fill="${LINE}">hmph</text>`,
+  ),
+)
+
+const pawPrint = (x: number, y: number, opacity: number) =>
+  `<g transform="translate(${x} ${y}) rotate(90)" fill="${WHISKER}" opacity="${opacity}">` +
+  `<ellipse cx="0" cy="2" rx="3.2" ry="2.6"/><circle cx="-3" cy="-2.2" r="1.2"/><circle cx="0" cy="-3.4" r="1.2"/><circle cx="3" cy="-2.2" r="1.2"/></g>`
+
+const AWAY = svg(
+  220,
+  128,
+  `<line x1="6" y1="${FLOOR_Y}" x2="214" y2="${FLOOR_Y}" stroke="${WHISKER}" stroke-width="1.2" opacity=".5"/>` +
+    // her trail out of the band, freshest at the edge she left by
+    [30, 56, 82, 108, 134, 160, 186]
+      .map((x, i) => pawPrint(x, i % 2 ? 84 : 90, 0.15 + i * 0.12))
+      .join(''),
+  -30,
+)
+
+export const REACTION_SVGS: Record<Reaction, { source: string; alt: string }> = {
+  purr: { source: PURR, alt: 'Sabrina purring happily, eyes shut, hearts floating up' },
+  annoyed: { source: ANNOYED, alt: 'Sabrina glaring, her tail flicking in annoyance' },
+  away: { source: AWAY, alt: 'An empty floor with paw prints leading away' },
+}
+
+export const REACTION_KAOMOJI: Record<Reaction, string> = {
+  purr: '(=^ᵕᴗᵕ^=) ♡ prrr',
+  annoyed: '(=^｀ω´^=) hmph ~',
+  away: '  ฅ  ฅ  ฅ →',
+}
+
+export const REACTION_CAPTIONS = {
+  purr: 'Sabrina purrs.',
+  annoyed: 'Sabrina flicks her tail. Hmph.',
+  away: "Sabrina has stalked off. She'll be back.",
+  ignore: 'Sabrina ignores you.',
+  back: 'Sabrina strolls back in, tail high.',
+} as const

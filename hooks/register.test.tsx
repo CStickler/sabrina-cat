@@ -76,3 +76,31 @@ test('every mood has a drawing, a caption and a terminal face', () => {
     expect(KAOMOJI[mood as keyof typeof KAOMOJI]).toBeTruthy()
   }
 })
+
+// Whether she ignores you is read off which eighth of a second you click in, so
+// each test fixes the clock: 1.000s is ignored, 1.130s is not.
+test('petting makes her purr, and too much petting sends her off in a huff', async ($, on) => {
+  on('clock.now', () => ({ value: 1_130 }))
+  const ui = await $.ui.mount({ ...BAND, surface: 'vscode' })
+
+  await ui.press({ key: 'pet' })
+  expect((await ui.find({ type: 'Text', text: /purrs/ }))?.text).toBe('Sabrina purrs.')
+  expect((await ui.find({ type: 'Svg' }))?.props.alt).toMatch(/purring/)
+
+  await ui.press({ key: 'pet' })
+  await ui.press({ key: 'pet' })
+  await ui.press({ key: 'pet' })
+  expect((await ui.find({ type: 'Text', text: /tail/ }))?.text).toBe('Sabrina flicks her tail. Hmph.')
+  // a cat in a huff cannot be petted
+  expect(await ui.find({ type: 'Button' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('sometimes she ignores you entirely', async ($, on) => {
+  on('clock.now', () => ({ value: 1_000 }))
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  await ui.press({ key: 'pet' })
+  expect((await ui.find({ type: 'Text', text: /ignores/ }))?.text).toBe('Sabrina ignores you.')
+  await ui.unmount()
+})

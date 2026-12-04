@@ -1,15 +1,39 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderInput } from 'claude-code'
 
-import type { Mood } from '../types'
-import { BAND_HEIGHT_PX, CAPTIONS, KAOMOJI, PLAY_LOOP_MS, SVGS, WANDER_LOOP_MS } from './art'
+import type { Mood, Reacting } from '../types'
+import {
+  BAND_HEIGHT_PX,
+  CAPTIONS,
+  KAOMOJI,
+  PLAY_LOOP_MS,
+  REACTION_CAPTIONS,
+  REACTION_KAOMOJI,
+  REACTION_SVGS,
+  SVGS,
+  WANDER_LOOP_MS,
+} from './art'
 
 const PANE = 'sabrina'
 const TITLE = 'Sabrina'
 
-// TEST VALUES: real defaults will be minutes, and settings arrive in Bucket 5.
-const STRETCH_AFTER_MS = 30_000
-const LONG_IDLE_AFTER_MS = 40_000
+// Idle time before she stretches, then before she gets up to mischief.
+// Settings for these arrive in Bucket 5.
+const STRETCH_AFTER_MS = 2 * 60_000
+const LONG_IDLE_AFTER_MS = 5 * 60_000
+
+// Petting. Poke her POKES_TO_ANNOY times within POKE_WINDOW_MS and she has had
+// enough: a tail flick, then she stalks off for AWAY_MS and strolls back.
+const PURR_MS = 3_500
+const IGNORE_MS = 3_000
+// 1 in IGNORE_ONE_IN: which eighth of a second you clicked in, as random as a
+// cat (coarse enough that a clock ticking in 16ms steps still rolls fairly).
+const IGNORE_ONE_IN = 8
+const POKE_WINDOW_MS = 8_000
+const POKES_TO_ANNOY = 4
+const ANNOYED_MS = 2_500
+const AWAY_MS = 2 * 60_000
+const BACK_MS = 4_000
 
 // While long idle she cycles through these, in order, and starts again. Play
 // and wander spells are whole loops of their SVGs, so none is cut mid-pounce.
@@ -32,11 +56,19 @@ const pose = atom(
   { shape: 'pose-2' },
 )
 
+const reaction = atom(
+  { plugin: 'sabrina-cat', key: 'reaction' } as const,
+  { kind: 'none', until: 0 } as Reacting,
+  { shape: 'reaction-1' },
+)
+
 // Module variables start over on a reload, which only means she naps again.
 let lastActiveAt = Date.now()
 let isWorking = false
 let currentMood: Mood = 'napping'
 let stopTicking: (() => void) | undefined
+let reacting: Reacting = { kind: 'none', until: 0 }
+let pokes: number[] = []
 
 function moodFor(idleMs: number): Mood {
   if (idleMs < STRETCH_AFTER_MS) return 'napping'
@@ -57,6 +89,7 @@ function noteActivity($: EngineInterface) {
 
 async function tick($: EngineInterface) {
   const now = await $.clock.now()
+  await endReactionIfDue($, now)
   // Claude working counts as you being busy: she naps through it.
   const mood = isWorking ? 'napping' : moodFor(now - lastActiveAt)
   // The SVG animates itself, so redraw only when her mood changes.
@@ -65,25 +98,75 @@ async function tick($: EngineInterface) {
   await update($, pose, () => ({ mood }))
 }
 
+// ---- Petting -----------------------------------------------------------------
+
+async function setReaction($: EngineInterface, next: Reacting) {
+  reacting = next
+  await update($, reaction, () => next)
+}
+
+// Pressing Pet. Petting is not "you being active": she keeps whatever she was
+// doing, so you can pet her mid-play.
+async function pet($: EngineInterface) {
+  if (reacting.kind === 'annoyed' || reacting.kind === 'away') return
+  const now = await $.clock.now()
+  pokes = [...pokes.filter(at => now - at < POKE_WINDOW_MS), now]
+
+  if (pokes.length >= POKES_TO_ANNOY) {
+    pokes = []
+    return setReaction($, { kind: 'annoyed', until: now + ANNOYED_MS })
+  }
+  if (Math.floor(now / (1000 / IGNORE_ONE_IN)) % IGNORE_ONE_IN === 0) {
+    return setReaction($, { kind: 'ignore', until: now + IGNORE_MS })
+  }
+
+  return setReaction($, { kind: 'purr', until: now + PURR_MS })
+}
+
+// What a reaction turns into when its time is up: annoyed → away → back → none.
+async function endReactionIfDue($: EngineInterface, now: number) {
+  if (reacting.kind === 'none' || now < reacting.until) return
+  if (reacting.kind === 'annoyed') return setReaction($, { kind: 'away', until: now + AWAY_MS })
+  if (reacting.kind === 'away') return setReaction($, { kind: 'back', until: now + BACK_MS })
+
+  return setReaction($, { kind: 'none', until: 0 })
+}
+
+// ---- Drawing -----------------------------------------------------------------
+
 async function drawCat($: EngineInterface, e: RenderInput, isBand: boolean) {
   const { mood } = await read($, pose)
+  const { kind } = await read($, reaction)
+  const own = kind === 'purr' || kind === 'annoyed' || kind === 'away' ? kind : undefined
+  const caption =
+    kind === 'none' ? CAPTIONS[mood] : REACTION_CAPTIONS[kind]
+  const canPet = kind !== 'annoyed' && kind !== 'away'
 
   if (e.surface === 'terminal') {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     return (
-      <Box>
-        <Text>{KAOMOJI[mood]}  </Text>
-        <Text dimColor>{CAPTIONS[mood]}</Text>
+      <Box gap={1}>
+        <Text>{own ? REACTION_KAOMOJI[own] : KAOMOJI[mood]}</Text>
+        <Text dimColor>{caption}</Text>
+        {canPet && <Button key="pet" label="🐾 Pet" onPress={() => pet($)} />}
       </Box>
     )
   }
 
-  const { Box, Svg, Text } = $.ui.resolve(e)
-  const art = SVGS[mood]
+  const { Box, Button, Svg, Text } = $.ui.resolve(e)
+  const art = own ? REACTION_SVGS[own] : SVGS[mood]
   return (
-    <Box flexDirection="column">
-      <Svg key={mood} source={art.source} alt={art.alt} height={isBand ? BAND_HEIGHT_PX : undefined} />
-      <Text dimColor>{CAPTIONS[mood]}</Text>
+    <Box flexDirection="row" alignItems="center" gap={2}>
+      <Svg
+        key={own ?? mood}
+        source={art.source}
+        alt={art.alt}
+        height={isBand ? BAND_HEIGHT_PX : undefined}
+      />
+      <Box flexDirection="column" gap={1}>
+        <Text dimColor>{caption}</Text>
+        {canPet && <Button key="pet" label="🐾 Pet" onPress={() => pet($)} />}
+      </Box>
     </Box>
   )
 }
