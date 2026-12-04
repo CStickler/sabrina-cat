@@ -41,16 +41,20 @@ Type `/sabrina` to open her in a bigger pane.
 
 ## Settings
 
-Open `/config` and find Sabrina's rows:
+Type a command at the prompt. Changes take effect at once and are remembered.
+Where your `/config` lists Sabrina's rows, you can change them there too.
 
-| Setting | Default | What it does |
+| Command | Default | What it does |
 | --- | --- | --- |
-| Mute Sabrina | off | Hides her from the prompt band and the thinking line. `/sabrina` still opens her pane. |
-| Stretch after | 2 min | Idle time before she stretches. |
-| Mischief after | 5 min | Idle time before the wheel, play and wandering. |
-| Away after a huff | 2 min | How long she stays away after too much petting. |
-| Perching on Claude's work | sometimes | `never`, `rarely`, `sometimes` or `often`. |
-| Bat at your typing | on | Turns cursor batting on or off. |
+| `/sabrina mute` or `/sabrina unmute` | unmuted | Hides her from the prompt band and the thinking line. `/sabrina` still opens her pane. |
+| `/sabrina stretch <minutes>` | 2 | Idle time before she stretches. |
+| `/sabrina mischief <minutes>` | 5 | Idle time before the wheel, play and wandering. |
+| `/sabrina away <minutes>` | 2 | How long she stays away after too much petting. |
+| `/sabrina perch never\|rarely\|sometimes\|often` | sometimes | How often she perches on Claude's work. |
+| `/sabrina bat on\|off` | on | Batting at your cursor. |
+
+`/sabrina settings` shows what she is set to, and `/sabrina help` lists the
+commands.
 
 ## What she runs
 

@@ -25,8 +25,9 @@ const MINUTE = 60_000
 // Perch chance, as 1 in n prompts; 0 never.
 const PERCH_ODDS: Record<string, number> = { never: 0, rarely: 6, sometimes: 3, often: 2 }
 
-// The user's settings (plugin.json `userConfig`), read in `register`. A change
-// in /config reloads the module, so these never go stale.
+// The user's settings: plugin.json `userConfig` (read in `register`; a change
+// in /config reloads the module), then whatever `/sabrina <setting>` saved in
+// her store where /config has no row for her.
 type Settings = {
   isMuted: boolean
   stretchAfterMs: number // idle time before she stretches
@@ -35,7 +36,22 @@ type Settings = {
   perchOneIn: number
   canBat: boolean
 }
+type Options = Readonly<Record<string, unknown>>
+const SAVED_KEY = 'settings'
+let configured: Options = {}
+let saved: Options = {}
 let settings: Settings = settingsFrom({})
+
+function applySettings() {
+  settings = settingsFrom({ ...configured, ...saved })
+}
+
+// The overrides `/sabrina <setting>` saved, kept across sessions.
+async function loadSaved($: EngineInterface) {
+  const value = await $.store.get(SAVED_KEY)
+  saved = value && typeof value === 'object' && !Array.isArray(value) ? (value as Options) : {}
+  applySettings()
+}
 
 // Anything odd typed into /config falls back to the default, and mischief
 // never comes before the stretch.
@@ -106,6 +122,9 @@ const reaction = atom(
 
 // True while she has hopped off the band onto Claude's thinking line.
 const isPerched = atom({ plugin: 'sabrina-cat', key: 'isPerched' } as const, false)
+
+// Bumped when `/sabrina <setting>` changes a saved setting, so the band redraws.
+const settingsRev = atom({ plugin: 'sabrina-cat', key: 'settingsRev' } as const, 0)
 
 // Module variables start over on a reload, which only means she naps again.
 let lastActiveAt = Date.now()
@@ -198,6 +217,83 @@ async function maybePerch($: EngineInterface) {
   if (rollOneIn(now, settings.perchOneIn)) await update($, isPerched, () => true)
 }
 
+// ---- /sabrina <setting> ------------------------------------------------------
+
+const HELP = [
+  '/sabrina                 open her pane',
+  '/sabrina settings        show her settings',
+  '/sabrina mute | unmute   hide or show her',
+  '/sabrina perch never | rarely | sometimes | often',
+  '/sabrina bat on | off    batting at your typing',
+  '/sabrina stretch <min>   idle minutes before she stretches',
+  '/sabrina mischief <min>  idle minutes before wheel, play and wandering',
+  '/sabrina away <min>      minutes she stays away after a huff',
+].join('\n')
+
+// What each word after /sabrina changes: the userConfig field and its value,
+// or an error to show.
+function parseSetting(word: string, arg: string): { field: string; value: boolean | string | number } | string {
+  if (word === 'mute' || word === 'unmute') return { field: 'mute', value: word === 'mute' }
+  if (word === 'perch') {
+    return arg in PERCH_ODDS ? { field: 'perchChance', value: arg } : 'Perch takes never, rarely, sometimes or often.'
+  }
+  if (word === 'bat') {
+    return arg === 'on' || arg === 'off' ? { field: 'batAtCursor', value: arg === 'on' } : 'Bat takes on or off.'
+  }
+  const field = { stretch: 'stretchAfterMinutes', mischief: 'mischiefAfterMinutes', away: 'awayMinutes' }[word]
+  if (!field) return `Sabrina doesn't know "${word}".\n\n${HELP}`
+  const minutes = Number(arg)
+  if (arg === '' || !Number.isFinite(minutes) || minutes < 0) return `${word} takes a number of minutes, like /sabrina ${word} 3.`
+
+  return { field, value: minutes }
+}
+
+// Her rows in /config, or none where this session's /config doesn't list them.
+async function configRows($: EngineInterface) {
+  try {
+    return (await $.config.list()).filter(r => r.provider.plugin === 'sabrina-cat')
+  } catch {
+    return []
+  }
+}
+
+// Through /config where it has her row (which reloads her with the new value),
+// else saved in her own store and applied at once.
+async function changeSetting($: EngineInterface, field: string, value: boolean | string | number) {
+  const row = (await configRows($)).find(r => r.key.endsWith(`.${field}`))
+  if (row) {
+    const { deny } = await $.config.set({ key: row.key, value })
+    if (deny) return `Sabrina's ${field} wasn't changed: ${deny}`
+    // /config holds it now: drop any older saved value that would outrank it
+    if (field in saved) {
+      const { [field]: _, ...rest } = saved
+      saved = rest
+      await $.store.set(SAVED_KEY, saved)
+    }
+  } else {
+    saved = { ...saved, [field]: value }
+    await $.store.set(SAVED_KEY, saved)
+    applySettings()
+    await update($, settingsRev, n => n + 1)
+  }
+
+  return `Sabrina's ${field} is now ${String(value)}.`
+}
+
+function describeSettings() {
+  const minutes = (ms: number) => `${ms / MINUTE} min`
+  const perch = Object.keys(PERCH_ODDS).find(k => PERCH_ODDS[k] === settings.perchOneIn) ?? 'sometimes'
+
+  return [
+    `Muted: ${settings.isMuted ? 'yes' : 'no'}`,
+    `Stretch after: ${minutes(settings.stretchAfterMs)}`,
+    `Mischief after: ${minutes(settings.longIdleAfterMs)}`,
+    `Away after a huff: ${minutes(settings.awayMs)}`,
+    `Perching: ${perch}`,
+    `Bat at your typing: ${settings.canBat ? 'on' : 'off'}`,
+  ].join('\n')
+}
+
 // ---- Drawing -----------------------------------------------------------------
 
 async function drawCat($: EngineInterface, e: RenderInput, isBand: boolean) {
@@ -247,14 +343,17 @@ async function drawCat($: EngineInterface, e: RenderInput, isBand: boolean) {
 }
 
 export const register: Register = (on, options) => {
-  settings = settingsFrom(options)
+  configured = options
+  applySettings()
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'sabrina',
-      description: 'Open the big pane where Sabrina the cat lives',
+      description: 'Open Sabrina\'s pane, or change a setting (/sabrina help)',
+      argumentHint: '[help | settings | mute | unmute | perch … | bat … | stretch … | mischief … | away …]',
     })
     noteActivity($)
+    await loadSaved($).catch(() => {})
     // a new session has no turn running, so she can't still be perched on one
     await update($, isPerched, () => false)
 
@@ -306,14 +405,23 @@ export const register: Register = (on, options) => {
     )
   })
 
-  on('command.run', { command: 'sabrina' }, async $ => {
-    await $.ui.open({ id: PANE, title: TITLE })
+  on('command.run', { command: 'sabrina' }, async ($, e) => {
+    const [word = '', arg = ''] = e.args.trim().toLowerCase().split(/\s+/)
+    if (word === '') {
+      await $.ui.open({ id: PANE, title: TITLE })
+      return { text: 'Sabrina is in her pane.' }
+    }
+    if (word === 'help') return { text: HELP }
+    if (word === 'settings') return { text: describeSettings() }
+    const change = parseSetting(word, arg)
+    if (typeof change === 'string') return { text: change }
 
-    return { text: 'Sabrina is in her pane.' }
+    return { text: await changeSetting($, change.field, change.value) }
   })
 
   // Her everyday spot: the band just above the prompt.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    await read($, settingsRev) // redraw when a /sabrina command changes a setting
     if (settings.isMuted || e.props.hasSurvey) return next(e)
 
     return drawCat($, e, true)

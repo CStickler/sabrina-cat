@@ -1,4 +1,5 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 import { BAND_HEIGHT_PX, KAOMOJI, SVGS, WANDER_LOOP_MS } from './art'
 
@@ -184,4 +185,38 @@ test('with batting off, typing leaves her napping', { options: { batAtCursor: fa
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await band.find({ type: 'Text', text: /bats/ })).toBeFalsy()
   await band.unmount()
+})
+
+// ---- /sabrina <setting> ------------------------------------------------------
+
+const RUN = { command: 'sabrina', origin: { kind: 'composer' } } as const
+const run = ($: Engine, args: string) =>
+  ($.command.run as unknown as (e: object) => Promise<{ text?: string }>)({ ...RUN, args })
+
+test('/sabrina mute hides her straight away, and unmute brings her back', async ($, on) => {
+  mock.store(on)
+  expect((await run($, 'mute')).text).toBe("Sabrina's mute is now true.")
+  const muted = await $.ui.mount({ ...BAND, surface: 'vscode' })
+  expect(await muted.find({ type: 'Svg' })).toBeFalsy()
+  await muted.unmount()
+
+  await run($, 'unmute')
+  const back = await $.ui.mount({ ...BAND, surface: 'vscode' })
+  expect(await back.find({ type: 'Svg' })).toBeTruthy()
+  await back.unmount()
+})
+
+test('/sabrina settings shows what she is set to', async ($, on) => {
+  mock.store(on)
+  await run($, 'perch often')
+  await run($, 'stretch 3')
+  const { text } = await run($, 'settings')
+  expect(text).toContain('Perching: often')
+  expect(text).toContain('Stretch after: 3 min')
+})
+
+test('/sabrina explains a setting it cannot take', async $ => {
+  expect((await run($, 'perch always')).text).toMatch(/never, rarely/)
+  expect((await run($, 'stretch soon')).text).toMatch(/number of minutes/)
+  expect((await run($, 'dance')).text).toMatch(/doesn't know "dance"/)
 })

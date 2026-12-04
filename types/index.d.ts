@@ -13,6 +13,6 @@ export type Reacting = { kind: ReactionKind; until: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'sabrina-cat': { pose: Shaped<Pose>; reaction: Shaped<Reacting>; isPerched: boolean }
+    'sabrina-cat': { pose: Shaped<Pose>; reaction: Shaped<Reacting>; isPerched: boolean; settingsRev: number }
   }
 }
