@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderInput } from 'claude-code'
 
-import type { Mood, Pose } from '../types'
-import { CAPTIONS, POSES } from './art'
+import type { Mood } from '../types'
+import { CAPTIONS, KAOMOJI, SVGS } from './art'
 
 const PANE = 'sabrina'
 const TITLE = 'Sabrina'
@@ -11,33 +11,24 @@ const TITLE = 'Sabrina'
 const STRETCH_AFTER_MS = 30_000
 const LONG_IDLE_AFTER_MS = 40_000
 // While long idle she runs on her wheel, then wanders a while, and repeats.
+// The wander spell matches the 10s loop of the wandering SVG.
 const WHEEL_SPELL_MS = 20_000
 const WANDER_SPELL_MS = 10_000
 
-const TICK_MS = 400
-// Napping and stretching change frame only every few ticks.
-const SLOW_EVERY = 4
-// Where she stands while wandering, as a share of the spare room.
-const WANDER_STEPS = [0, 0.15, 0.3, 0.45, 0.6, 0.45, 0.3, 0.15]
-const TICKS_PER_STEP = 3
+const TICK_MS = 1000
 
 // Bump the tag when Pose changes shape: it declines what an older version stored.
 const pose = atom(
   { plugin: 'sabrina-cat', key: 'pose' } as const,
-  { mood: 'napping', frame: 0 } as Pose,
-  { shape: 'pose-1' },
+  { mood: 'napping' as Mood },
+  { shape: 'pose-2' },
 )
 
 // Module variables start over on a reload, which only means she naps again.
 let lastActiveAt = Date.now()
 let isWorking = false
-let current: Pose = { mood: 'napping', frame: 0 }
+let currentMood: Mood = 'napping'
 let stopTicking: (() => void) | undefined
-
-// VS Code collapses runs of ordinary spaces; a no-break space keeps the art lined up.
-const keepSpaces = (line: string) => line.replace(/ /g, ' ')
-
-const isSlow = (mood: Mood) => mood === 'napping' || mood === 'stretching'
 
 function moodFor(idleMs: number): Mood {
   if (idleMs < STRETCH_AFTER_MS) return 'napping'
@@ -57,32 +48,30 @@ async function tick($: EngineInterface) {
   const now = await $.clock.now()
   // Claude working counts as you being busy: she naps through it.
   const mood = isWorking ? 'napping' : moodFor(now - lastActiveAt)
-  const isNewMood = mood !== current.mood
-  current = { mood, frame: isNewMood ? 0 : current.frame + 1 }
-  if (!isNewMood && isSlow(mood) && current.frame % SLOW_EVERY !== 0) return
-  await update($, pose, () => current)
+  // The SVG animates itself, so redraw only when her mood changes.
+  if (mood === currentMood) return
+  currentMood = mood
+  await update($, pose, () => ({ mood }))
 }
 
-async function drawCat($: EngineInterface, e: RenderInput, room: number) {
-  const { Box, Text } = $.ui.resolve(e)
-  const { mood, frame } = await read($, pose)
-  const frames = POSES[mood]
-  const art = frames[Math.floor(frame / (isSlow(mood) ? SLOW_EVERY : 1)) % frames.length] ?? frames[0] ?? []
+async function drawCat($: EngineInterface, e: RenderInput) {
+  const { mood } = await read($, pose)
 
-  let indent = 0
-  if (mood === 'wandering') {
-    const width = Math.max(...art.map(row => row.length))
-    const spare = Math.max(0, room - width - 2)
-    const step = WANDER_STEPS[Math.floor(frame / TICKS_PER_STEP) % WANDER_STEPS.length] ?? 0
-    indent = Math.round(spare * step)
+  if (e.surface === 'terminal') {
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box>
+        <Text>{KAOMOJI[mood]}  </Text>
+        <Text dimColor>{CAPTIONS[mood]}</Text>
+      </Box>
+    )
   }
-  const pad = ' '.repeat(indent)
 
+  const { Box, Svg, Text } = $.ui.resolve(e)
+  const art = SVGS[mood]
   return (
-    <Box flexDirection="column" mono>
-      {art.map(row => (
-        <Text mono>{keepSpaces(pad + row)}</Text>
-      ))}
+    <Box flexDirection="column">
+      <Svg key={mood} source={art.source} alt={art.alt} />
       <Text dimColor>{CAPTIONS[mood]}</Text>
     </Box>
   )
@@ -131,11 +120,9 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
 
-    return drawCat($, e, e.props.bodyColumns)
+    return drawCat($, e)
   })
 
   // The big view, opened with /sabrina.
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    return drawCat($, e, e.props.bodyColumns)
-  })
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => drawCat($, e))
 }

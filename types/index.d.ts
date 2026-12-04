@@ -1,7 +1,7 @@
 export type Mood = 'napping' | 'stretching' | 'wheel' | 'wandering'
 
-/** What Sabrina is doing and which animation frame she is on. */
-export type Pose = { mood: Mood; frame: number }
+/** What Sabrina is doing. Her animation lives in the SVG itself. */
+export type Pose = { mood: Mood }
 
 declare module 'claude-code' {
   interface PluginState {
