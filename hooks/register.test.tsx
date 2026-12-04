@@ -118,7 +118,7 @@ test('she hops onto the thinking line, and back when the reply is done', async (
   on('clock.now', () => ({ value: LUCKY_NOW }))
   on('prompt.submit', (_, e) => e)
   on('turn.complete', () => ({ text: '' }))
-  await $.prompt.submit({ text: 'hello' })
+  await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
 
   const line = await $.ui.mount({ ...SPINNER, surface: 'vscode' })
   expect((await line.find({ type: 'Svg' }))?.props.alt).toMatch(/thinking line/)
@@ -140,7 +140,10 @@ test('she hops onto the thinking line, and back when the reply is done', async (
 test('while you type she may bat at your cursor', async ($, on) => {
   on('clock.now', () => ({ value: LUCKY_NOW }))
   on('prompt.change', (_, e) => e)
-  await $.prompt.change({ text: 'h', cursor: 1, origin: { kind: 'typing' } })
+  // prompt.change is raised only by the engine, so the kit's types leave it off
+  // $.prompt; the test runtime raises it all the same.
+  const prompt = $.prompt as unknown as { change: (e: object) => Promise<unknown> }
+  await prompt.change({ text: 'h', cursor: 1, origin: { kind: 'typing' } })
 
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect((await band.find({ type: 'Text', text: /bats/ }))?.text).toBe('Sabrina bats at your typing!')
