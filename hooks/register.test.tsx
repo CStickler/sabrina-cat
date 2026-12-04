@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+import { KAOMOJI, SVGS, WANDER_LOOP_MS } from './art'
+
 const BAND = {
   plugin: 'sabrina-cat',
   component: 'AbovePrompt',
@@ -19,6 +21,7 @@ test('she naps in the band as an SVG on graphical surfaces', async ($, on) => {
     const ui = await $.ui.mount({ ...BAND, surface })
     const art = await ui.find({ type: 'Svg' })
     expect(art).toBeTruthy()
+    expect(art?.props.height).toBe(72)
     expect((await ui.find({ type: 'Text', text: /napping/ }))?.text).toBe('Sabrina is napping.')
     await ui.unmount()
   }
@@ -29,6 +32,10 @@ test('the terminal gets a kaomoji instead', async ($, on) => {
   expect(await ui.find({ type: 'Svg' })).toBeFalsy()
   expect((await ui.find({ type: 'Text', text: /ᶻᶻ/ }))?.text).toContain('ᵕ')
   await ui.unmount()
+})
+
+test('every terminal face has cat ears', async () => {
+  for (const face of Object.values(KAOMOJI)) expect(face).toContain('^')
 })
 
 test('she yields the band to a survey', async ($, on) => {
@@ -43,4 +50,20 @@ test('she yields the band to a survey', async ($, on) => {
   })
   expect(await ui.find({ type: 'Svg' })).toBeFalsy()
   await ui.unmount()
+})
+
+test('her walk through the room is a well-formed, looping animation', () => {
+  const room = SVGS.wandering.source
+  const walk = room.match(/type="translate" values="([^"]+)" keyTimes="([^"]+)"/)
+  expect(walk).toBeTruthy()
+  const values = walk![1]!.split(';')
+  const times = walk![2]!.split(';').map(Number)
+  // SMIL drops an animation whose lists differ in length
+  expect(values.length).toBe(times.length)
+  expect(times[0]).toBe(0)
+  expect(times[times.length - 1]).toBe(1)
+  for (let i = 1; i < times.length; i++) expect(times[i]!).toBeGreaterThanOrEqual(times[i - 1]!)
+  // she ends where she began, so the loop has no jump
+  expect(values[values.length - 1]).toBe(values[0])
+  expect(WANDER_LOOP_MS).toBeGreaterThan(10_000)
 })

@@ -19,8 +19,9 @@ const limb = (d: string, width: number) =>
   `<path d="${d}" fill="none" stroke="${RIM}" stroke-width="${width + 2}" stroke-linecap="round"/>` +
   `<path d="${d}" fill="none" stroke="${FUR}" stroke-width="${width}" stroke-linecap="round"/>`
 
-const svg = (w: number, h: number, body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
+// `top` moves the canvas up so a hop can rise above y = 0 without being cut.
+const svg = (w: number, h: number, body: string, top = 0) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 ${top} ${w} ${h}">${body}</svg>`
 
 // Front-facing head, centred on (cx, cy); eyes 'open' or 'shut'.
 function head(cx: number, cy: number, eyes: 'open' | 'shut', mouth = '') {
@@ -127,49 +128,142 @@ const STRETCHING = svg(
 )
 
 const WHEEL = (() => {
-  const cx = 78
-  const cy = 64
+  const cx = 66
+  const cy = 60
   const spokes = Array.from({ length: 8 }, (_, i) => {
     const a = (i * Math.PI) / 4
-    return `<line x1="${cx}" y1="${cy}" x2="${(cx + 50 * Math.cos(a)).toFixed(1)}" y2="${(cy + 50 * Math.sin(a)).toFixed(1)}" stroke="${WHISKER}" stroke-width="1.6"/>`
+    return `<line x1="${cx}" y1="${cy}" x2="${(cx + 52 * Math.cos(a)).toFixed(1)}" y2="${(cy + 52 * Math.sin(a)).toFixed(1)}" stroke="${WHISKER}" stroke-width="1.4" opacity=".7"/>`
   }).join('')
 
+  // A tight canvas and a full-size cat: she fills the wheel instead of
+  // rattling round in it.
   return svg(
-    156,
-    134,
-    `<path d="M${cx} ${cy} L52 128 M${cx} ${cy} L104 128 M40 128 L116 128" stroke="${RIM}" stroke-width="4" stroke-linecap="round"/>` +
-      `<circle cx="${cx}" cy="${cy}" r="56" fill="${WHISKER}" fill-opacity=".08" stroke="${WHISKER}" stroke-width="5"/>` +
+    132,
+    124,
+    `<path d="M${cx} ${cy} L42 120 M${cx} ${cy} L90 120 M30 120 L102 120" stroke="${RIM}" stroke-width="4" stroke-linecap="round"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="58" fill="${WHISKER}" fill-opacity=".08" stroke="${WHISKER}" stroke-width="5"/>` +
       // spokes and tread turn together, clockwise, as her running pushes them
-      `<g>${spokes}<circle cx="${cx}" cy="${cy}" r="52" fill="none" stroke="${LINE}" stroke-width="2" stroke-dasharray="3 7"/>` +
-      `<animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="1.6s" repeatCount="indefinite"/></g>` +
+      `<g>${spokes}<circle cx="${cx}" cy="${cy}" r="54" fill="none" stroke="${LINE}" stroke-width="2" stroke-dasharray="3 7"/>` +
+      `<animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="1.4s" repeatCount="indefinite"/></g>` +
       `<circle cx="${cx}" cy="${cy}" r="5" fill="${RIM}"/>` +
-      `<g transform="translate(${cx} 100) scale(.78)"><g>${sideCat(0.36)}` +
-      `<animateTransform attributeName="transform" type="translate" values="0 0;0 -3;0 0" dur=".36s" repeatCount="indefinite"/></g></g>`,
+      `<g transform="translate(${cx + 2} 92)"><g>${sideCat(0.32)}` +
+      `<animateTransform attributeName="transform" type="translate" values="0 0;0 -3;0 0" dur=".32s" repeatCount="indefinite"/></g></g>`,
   )
 })()
 
-const WANDERING = svg(
-  420,
-  84,
-  `<line x1="8" y1="76" x2="412" y2="76" stroke="${WHISKER}" stroke-width="1" stroke-dasharray="2 6" opacity=".6"/>` +
-    // across and back over 10s, turning round at each end, with a hop each way
-    `<g><animateTransform attributeName="transform" type="translate" values="50 54;370 54;370 54;50 54;50 54" keyTimes="0;.45;.5;.95;1" dur="10s" repeatCount="indefinite"/>` +
-    `<g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 -16;0 0;0 0;0 -16;0 0;0 0" keyTimes="0;.2;.24;.28;.7;.74;.78;1" dur="10s" repeatCount="indefinite"/>` +
-    `<g><animateTransform attributeName="transform" type="scale" values="1 1;-1 1;1 1" keyTimes="0;.475;.975" calcMode="discrete" dur="10s" repeatCount="indefinite"/>` +
-    sideCat(0.6) +
-    `</g></g></g>`,
-)
+// ---- The living room she wanders through ------------------------------------
 
-export const SVGS: Record<Mood, { source: string; alt: string }> = {
-  napping: { source: NAPPING, alt: 'Sabrina, a black cat, curled up asleep' },
-  stretching: { source: STRETCHING, alt: 'Sabrina sitting up with a big yawn' },
-  wheel: { source: WHEEL, alt: 'Sabrina running on her cat wheel' },
-  wandering: { source: WANDERING, alt: 'Sabrina wandering back and forth' },
+const WOOD = '#9c6b48'
+const WOOD_DARK = '#6e4a31'
+const COUCH = '#7a5a8c'
+const COUCH_DARK = '#5c4270'
+const COUCH_LIGHT = '#9479a6'
+
+const FLOOR_Y = 96
+const ROOM_W = 600
+
+const couch =
+  `<rect x="94" y="88" width="6" height="8" fill="${WOOD_DARK}"/><rect x="220" y="88" width="6" height="8" fill="${WOOD_DARK}"/>` +
+  `<rect x="92" y="34" width="136" height="34" rx="9" fill="${COUCH}"/>` +
+  `<rect x="88" y="66" width="144" height="22" rx="4" fill="${COUCH_DARK}"/>` +
+  `<rect x="100" y="60" width="58" height="12" rx="4" fill="${COUCH_LIGHT}"/><rect x="162" y="60" width="58" height="12" rx="4" fill="${COUCH_LIGHT}"/>` +
+  `<rect x="82" y="48" width="20" height="40" rx="7" fill="${COUCH_DARK}"/><rect x="218" y="48" width="20" height="40" rx="7" fill="${COUCH_DARK}"/>`
+
+const table =
+  `<rect x="298" y="60" width="5" height="36" fill="${WOOD_DARK}"/><rect x="379" y="60" width="5" height="36" fill="${WOOD_DARK}"/>` +
+  `<rect x="290" y="54" width="102" height="7" rx="2" fill="${WOOD}"/>` +
+  // a mug, steaming, for her to hop over
+  `<rect x="366" y="43" width="11" height="11" rx="2" fill="#e8d7bb"/>` +
+  `<path d="M377 46 q5 0 5 3 q0 3 -5 3" fill="none" stroke="#e8d7bb" stroke-width="1.6"/>` +
+  `<path d="M370 40 q-3 -4 0 -8 M374 40 q-3 -4 0 -8" fill="none" stroke="${LINE}" stroke-width="1" opacity=".6">` +
+  `<animate attributeName="opacity" values=".1;.6;.1" dur="2.5s" repeatCount="indefinite"/></path>`
+
+const chair =
+  `<rect x="442" y="72" width="5" height="24" fill="${WOOD_DARK}"/><rect x="481" y="72" width="5" height="24" fill="${WOOD_DARK}"/>` +
+  `<rect x="481" y="28" width="6" height="46" rx="2" fill="${WOOD}"/>` +
+  `<rect x="438" y="66" width="50" height="7" rx="2" fill="${WOOD}"/>`
+
+// Her route, as [x, y, seconds to get there from the point before]. y is where
+// her body sits: 76 on the floor, 40 on the couch, 34 on the table, 46 on the
+// chair; the low y values between are the tops of her hops.
+const ROUTE: [number, number, number][] = [
+  [30, 76, 0],
+  [80, 76, 1.2],
+  [98, 22, 0.35], // up past the couch arm
+  [120, 40, 0.3],
+  [196, 40, 1.6], // a stroll along the cushions
+  [196, 40, 0.7], //   and a pause to look about
+  [226, 18, 0.35], // over the other arm
+  [256, 76, 0.35],
+  [272, 76, 0.4],
+  [292, 14, 0.35], // up onto the table
+  [318, 34, 0.3],
+  [318, 34, 1.0],
+  [356, 4, 0.4], // clear over the mug
+  [404, 76, 0.4],
+  [424, 76, 0.5],
+  [444, 22, 0.3], // onto the chair
+  [460, 46, 0.3],
+  [460, 46, 0.9],
+  [502, 2, 0.35], // over the chair back
+  [544, 76, 0.4],
+  [570, 76, 0.5],
+]
+
+// There and back again: the same route reversed, facing the other way.
+const BACK = ROUTE.slice(0, -1)
+  .reverse()
+  // reaching a point on the way back takes as long as leaving it did going out
+  .map(([x, y], i) => [x, y, ROUTE[ROUTE.length - 1 - i]?.[2] ?? 0.3] as [number, number, number])
+const FULL: [number, number, number][] = [...ROUTE, ...BACK]
+const STEPS = FULL.map(([, , dt]) => dt)
+const LOOP_S = STEPS.reduce((sum, dt) => sum + dt, 0)
+const HALF_S = ROUTE.reduce((sum, [, , dt]) => sum + dt, 0)
+
+/** How long one there-and-back loop through the room takes, in ms. */
+export const WANDER_LOOP_MS = Math.round(LOOP_S * 1000)
+
+const WANDERING = (() => {
+  let elapsed = 0
+  const keyTimes = STEPS.map(dt => {
+    elapsed += dt
+    return (elapsed / LOOP_S).toFixed(4)
+  })
+  keyTimes[keyTimes.length - 1] = '1'
+  const values = FULL.map(([x, y]) => `${x} ${y}`).join(';')
+  const turnAt = (HALF_S / LOOP_S).toFixed(4)
+
+  return svg(
+    ROOM_W,
+    128,
+    `<line x1="6" y1="${FLOOR_Y}" x2="${ROOM_W - 6}" y2="${FLOOR_Y}" stroke="${WHISKER}" stroke-width="1.2" opacity=".5"/>` +
+      couch +
+      table +
+      chair +
+      `<g><animateTransform attributeName="transform" type="translate" values="${values}" keyTimes="${keyTimes.join(';')}" dur="${LOOP_S}s" repeatCount="indefinite"/>` +
+      `<g><animateTransform attributeName="transform" type="scale" values="1 1;-1 1" keyTimes="0;${turnAt}" calcMode="discrete" dur="${LOOP_S}s" repeatCount="indefinite"/>` +
+      sideCat(0.55) +
+      `</g></g>`,
+    -30,
+  )
+})()
+
+/** `bandHeight` is how tall she is drawn in the band above the prompt, in px. */
+export const SVGS: Record<Mood, { source: string; alt: string; bandHeight: number }> = {
+  napping: { source: NAPPING, alt: 'Sabrina, a black cat, curled up asleep', bandHeight: 72 },
+  stretching: { source: STRETCHING, alt: 'Sabrina sitting up with a big yawn', bandHeight: 84 },
+  wheel: { source: WHEEL, alt: 'Sabrina running on her cat wheel', bandHeight: 120 },
+  wandering: {
+    source: WANDERING,
+    alt: 'Sabrina wandering round a little room, hopping on a couch, a table and a chair',
+    bandHeight: 112,
+  },
 }
 
-// The terminal has no SVG: one line of kaomoji each.
+// The terminal has no SVG: one line of kaomoji each. Every face keeps its ^ ears
+// and a cat mouth, or she stops reading as a cat.
 export const KAOMOJI: Record<Mood, string> = {
-  napping: '(=ᵕ‿ᵕ=)ᶻᶻ',
+  napping: '(=^ᵕ ω ᵕ^=) ᶻᶻ',
   stretching: '～(=^‥^)ノ  *yawn*',
   wheel: '◜(=^･ω･^=)◞ ⟳',
   wandering: 'ฅ(=^･ω･^=)ฅ →',

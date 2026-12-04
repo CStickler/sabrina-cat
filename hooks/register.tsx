@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderInput } from 'claude-code'
 
 import type { Mood } from '../types'
-import { CAPTIONS, KAOMOJI, SVGS } from './art'
+import { CAPTIONS, KAOMOJI, SVGS, WANDER_LOOP_MS } from './art'
 
 const PANE = 'sabrina'
 const TITLE = 'Sabrina'
@@ -11,11 +11,14 @@ const TITLE = 'Sabrina'
 const STRETCH_AFTER_MS = 30_000
 const LONG_IDLE_AFTER_MS = 40_000
 // While long idle she runs on her wheel, then wanders a while, and repeats.
-// The wander spell matches the 10s loop of the wandering SVG.
+// The wander spell is one there-and-back loop through her room.
 const WHEEL_SPELL_MS = 20_000
-const WANDER_SPELL_MS = 10_000
+const WANDER_SPELL_MS = WANDER_LOOP_MS
 
 const TICK_MS = 1000
+
+// The band is a small strip: each mood has its own height there (SVGS[mood].bandHeight), its width
+// following its own shape. Left unset, the app stretches her to the band's width.
 
 // Bump the tag when Pose changes shape: it declines what an older version stored.
 const pose = atom(
@@ -54,7 +57,7 @@ async function tick($: EngineInterface) {
   await update($, pose, () => ({ mood }))
 }
 
-async function drawCat($: EngineInterface, e: RenderInput) {
+async function drawCat($: EngineInterface, e: RenderInput, isBand: boolean) {
   const { mood } = await read($, pose)
 
   if (e.surface === 'terminal') {
@@ -71,7 +74,7 @@ async function drawCat($: EngineInterface, e: RenderInput) {
   const art = SVGS[mood]
   return (
     <Box flexDirection="column">
-      <Svg key={mood} source={art.source} alt={art.alt} />
+      <Svg key={mood} source={art.source} alt={art.alt} height={isBand ? art.bandHeight : undefined} />
       <Text dimColor>{CAPTIONS[mood]}</Text>
     </Box>
   )
@@ -120,9 +123,9 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
 
-    return drawCat($, e)
+    return drawCat($, e, true)
   })
 
   // The big view, opened with /sabrina.
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => drawCat($, e))
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => drawCat($, e, false))
 }
