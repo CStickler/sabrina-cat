@@ -20,10 +20,39 @@ import {
 const PANE = 'sabrina'
 const TITLE = 'Sabrina'
 
-// Idle time before she stretches, then before she gets up to mischief.
-// Settings for these arrive in Bucket 5.
-const STRETCH_AFTER_MS = 2 * 60_000
-const LONG_IDLE_AFTER_MS = 5 * 60_000
+const MINUTE = 60_000
+
+// Perch chance, as 1 in n prompts; 0 never.
+const PERCH_ODDS: Record<string, number> = { never: 0, rarely: 6, sometimes: 3, often: 2 }
+
+// The user's settings (plugin.json `userConfig`), read in `register`. A change
+// in /config reloads the module, so these never go stale.
+type Settings = {
+  isMuted: boolean
+  stretchAfterMs: number // idle time before she stretches
+  longIdleAfterMs: number // ...then before she gets up to mischief
+  awayMs: number
+  perchOneIn: number
+  canBat: boolean
+}
+let settings: Settings = settingsFrom({})
+
+// Anything odd typed into /config falls back to the default, and mischief
+// never comes before the stretch.
+function settingsFrom(options: Readonly<Record<string, unknown>>): Settings {
+  const minutes = (value: unknown, fallback: number) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value * MINUTE : fallback * MINUTE
+  const stretchAfterMs = minutes(options.stretchAfterMinutes, 2)
+
+  return {
+    isMuted: options.mute === true,
+    stretchAfterMs,
+    longIdleAfterMs: Math.max(minutes(options.mischiefAfterMinutes, 5), stretchAfterMs),
+    awayMs: minutes(options.awayMinutes, 2),
+    perchOneIn: PERCH_ODDS[String(options.perchChance)] ?? 3,
+    canBat: options.batAtCursor !== false,
+  }
+}
 
 // Petting. Poke her POKES_TO_ANNOY times within POKE_WINDOW_MS and she has had
 // enough: a tail flick, then she stalks off for AWAY_MS and strolls back.
@@ -35,7 +64,6 @@ const IGNORE_ONE_IN = 8
 const POKE_WINDOW_MS = 8_000
 const POKES_TO_ANNOY = 4
 const ANNOYED_MS = 2_500
-const AWAY_MS = 2 * 60_000
 const BACK_MS = 4_000
 
 // While long idle she cycles through these, in order, and starts again. Play
@@ -48,12 +76,11 @@ const LONG_IDLE_SPELLS: [Mood, number][] = [
 const CYCLE_MS = LONG_IDLE_SPELLS.reduce((sum, [, ms]) => sum + ms, 0)
 
 // Cat moments. While you type, 1 in BAT_ONE_IN keystrokes (and never twice in
-// BAT_COOLDOWN_MS) she wakes to bat at your cursor. 1 in PERCH_ONE_IN turns she
-// hops onto Claude's thinking line until the reply is done.
+// BAT_COOLDOWN_MS) she wakes to bat at your cursor. Some turns (perchChance)
+// she hops onto Claude's thinking line until the reply is done.
 const BAT_MS = 2_500
 const BAT_ONE_IN = 20
 const BAT_COOLDOWN_MS = 90_000
-const PERCH_ONE_IN = 3
 
 const TICK_MS = 1000
 
@@ -90,9 +117,9 @@ let pokes: number[] = []
 let lastBatAt = 0
 
 function moodFor(idleMs: number): Mood {
-  if (idleMs < STRETCH_AFTER_MS) return 'napping'
-  if (idleMs < LONG_IDLE_AFTER_MS) return 'stretching'
-  let intoCycle = (idleMs - LONG_IDLE_AFTER_MS) % CYCLE_MS
+  if (idleMs < settings.stretchAfterMs) return 'napping'
+  if (idleMs < settings.longIdleAfterMs) return 'stretching'
+  let intoCycle = (idleMs - settings.longIdleAfterMs) % CYCLE_MS
   for (const [mood, ms] of LONG_IDLE_SPELLS) {
     if (intoCycle < ms) return mood
     intoCycle -= ms
@@ -145,7 +172,7 @@ async function pet($: EngineInterface) {
 // What a reaction turns into when its time is up: annoyed → away → back → none.
 async function endReactionIfDue($: EngineInterface, now: number) {
   if (reacting.kind === 'none' || now < reacting.until) return
-  if (reacting.kind === 'annoyed') return setReaction($, { kind: 'away', until: now + AWAY_MS })
+  if (reacting.kind === 'annoyed') return setReaction($, { kind: 'away', until: now + settings.awayMs })
   if (reacting.kind === 'away') return setReaction($, { kind: 'back', until: now + BACK_MS })
 
   return setReaction($, { kind: 'none', until: 0 })
@@ -155,7 +182,7 @@ async function endReactionIfDue($: EngineInterface, now: number) {
 
 // A keystroke. Never awaited by the prompt's hook.
 async function maybeBat($: EngineInterface) {
-  if (reacting.kind !== 'none') return
+  if (settings.isMuted || !settings.canBat || reacting.kind !== 'none') return
   const now = await $.clock.now()
   if (now - lastBatAt < BAT_COOLDOWN_MS || !rollOneIn(now, BAT_ONE_IN)) return
   lastBatAt = now
@@ -165,9 +192,10 @@ async function maybeBat($: EngineInterface) {
 // A prompt sent: perhaps she hops onto Claude's thinking line. Not if she has
 // stalked off in a huff.
 async function maybePerch($: EngineInterface) {
+  if (settings.isMuted || settings.perchOneIn === 0) return
   if (reacting.kind === 'annoyed' || reacting.kind === 'away') return
   const now = await $.clock.now()
-  if (rollOneIn(now, PERCH_ONE_IN)) await update($, isPerched, () => true)
+  if (rollOneIn(now, settings.perchOneIn)) await update($, isPerched, () => true)
 }
 
 // ---- Drawing -----------------------------------------------------------------
@@ -218,7 +246,9 @@ async function drawCat($: EngineInterface, e: RenderInput, isBand: boolean) {
   )
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  settings = settingsFrom(options)
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'sabrina',
@@ -260,7 +290,7 @@ export const register: Register = on => {
   // Perched on Claude's thinking line, beside the line itself, which keeps its
   // elapsed time and tokens. The terminal has no SVG: she sits after the words.
   on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
-    if (!(await read($, isPerched))) return next(e)
+    if (settings.isMuted || !(await read($, isPerched))) return next(e)
 
     if (e.surface === 'terminal') {
       return next({ ...e, props: { ...e.props, suffix: `… ${PERCH_KAOMOJI}` } })
@@ -284,7 +314,7 @@ export const register: Register = on => {
 
   // Her everyday spot: the band just above the prompt.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
+    if (settings.isMuted || e.props.hasSurvey) return next(e)
 
     return drawCat($, e, true)
   })

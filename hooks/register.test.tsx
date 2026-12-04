@@ -149,3 +149,39 @@ test('while you type she may bat at your cursor', async ($, on) => {
   expect((await band.find({ type: 'Text', text: /bats/ }))?.text).toBe('Sabrina bats at your typing!')
   await band.unmount()
 })
+
+// ---- Settings ----------------------------------------------------------------
+
+test('muted, she leaves the band to whatever else is there', { options: { mute: true } }, async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  for (const surface of ['terminal', 'vscode'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+    expect(await ui.find({ type: 'Svg' })).toBeFalsy()
+    expect(await ui.find({ type: 'Button' })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('with perching set to never, she stays on her band', { options: { perchChance: 'never' } }, async ($, on) => {
+  on('clock.now', () => ({ value: LUCKY_NOW }))
+  on('prompt.submit', (_, e) => e)
+  await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
+
+  const line = await $.ui.mount({ ...SPINNER, surface: 'vscode' })
+  expect(await line.find({ type: 'Svg' })).toBeFalsy()
+  await line.unmount()
+})
+
+test('with batting off, typing leaves her napping', { options: { batAtCursor: false } }, async ($, on) => {
+  on('clock.now', () => ({ value: LUCKY_NOW }))
+  on('prompt.change', (_, e) => e)
+  const prompt = $.prompt as unknown as { change: (e: object) => Promise<unknown> }
+  await prompt.change({ text: 'h', cursor: 1, origin: { kind: 'typing' } })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /bats/ })).toBeFalsy()
+  await band.unmount()
+})

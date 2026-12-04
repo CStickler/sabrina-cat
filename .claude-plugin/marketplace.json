@@ -1,0 +1,12 @@
+{
+  "name": "sabrina-cat",
+  "description": "Sabrina the black cat, a companion mod for Claude Code.",
+  "owner": { "name": "CStickler", "url": "https://github.com/CStickler" },
+  "plugins": [
+    {
+      "name": "sabrina-cat",
+      "source": "./",
+      "description": "Sabrina, a mischievous black cat who naps, plays and perches beside your chat."
+    }
+  ]
+}

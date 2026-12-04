@@ -1,11 +1,50 @@
 {
   "name": "sabrina-cat",
   "version": "0.1.0",
-  "description": "Sabrina, a mischievous black cat who lives in a pane beside your chat.",
+  "description": "Sabrina, a mischievous black cat who naps, plays and perches beside your chat.",
   "author": { "name": "CStickler", "url": "https://github.com/CStickler" },
   "homepage": "https://github.com/CStickler/sabrina-cat",
   "repository": "https://github.com/CStickler/sabrina-cat",
   "license": "MIT",
   "types": "./types/index.d.ts",
-  "keywords": ["cat", "pet", "pane", "ascii", "fun"]
+  "keywords": ["cat", "pet", "companion", "svg", "fun"],
+  "userConfig": {
+    "mute": {
+      "type": "boolean",
+      "title": "Mute Sabrina",
+      "description": "Hide her from above the prompt and the thinking line. /sabrina still opens her pane.",
+      "default": false
+    },
+    "stretchAfterMinutes": {
+      "type": "number",
+      "title": "Stretch after (minutes idle)",
+      "description": "How long you are idle before she wakes and stretches.",
+      "default": 2
+    },
+    "mischiefAfterMinutes": {
+      "type": "number",
+      "title": "Mischief after (minutes idle)",
+      "description": "How long you are idle before she runs on her wheel, plays and wanders.",
+      "default": 5
+    },
+    "awayMinutes": {
+      "type": "number",
+      "title": "Away after a huff (minutes)",
+      "description": "How long she stays away after too much petting.",
+      "default": 2
+    },
+    "perchChance": {
+      "type": "string",
+      "title": "Perching on Claude's work",
+      "description": "How often she hops onto the thinking line when you send a prompt.",
+      "options": ["never", "rarely", "sometimes", "often"],
+      "default": "sometimes"
+    },
+    "batAtCursor": {
+      "type": "boolean",
+      "title": "Bat at your typing",
+      "description": "Now and then, while you type, she swats at your cursor.",
+      "default": true
+    }
+  }
 }
