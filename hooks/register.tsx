@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderInput } from 'claude-code'
 
 import type { Mood } from '../types'
-import { CAPTIONS, KAOMOJI, SVGS, WANDER_LOOP_MS } from './art'
+import { BAND_HEIGHT_PX, CAPTIONS, KAOMOJI, PLAY_LOOP_MS, SVGS, WANDER_LOOP_MS } from './art'
 
 const PANE = 'sabrina'
 const TITLE = 'Sabrina'
@@ -10,15 +10,20 @@ const TITLE = 'Sabrina'
 // TEST VALUES: real defaults will be minutes, and settings arrive in Bucket 5.
 const STRETCH_AFTER_MS = 30_000
 const LONG_IDLE_AFTER_MS = 40_000
-// While long idle she runs on her wheel, then wanders a while, and repeats.
-// The wander spell is one there-and-back loop through her room.
-const WHEEL_SPELL_MS = 20_000
-const WANDER_SPELL_MS = WANDER_LOOP_MS
+
+// While long idle she cycles through these, in order, and starts again. Play
+// and wander spells are whole loops of their SVGs, so none is cut mid-pounce.
+const LONG_IDLE_SPELLS: [Mood, number][] = [
+  ['wheel', 20_000],
+  ['playing', PLAY_LOOP_MS * 3],
+  ['wandering', WANDER_LOOP_MS],
+]
+const CYCLE_MS = LONG_IDLE_SPELLS.reduce((sum, [, ms]) => sum + ms, 0)
 
 const TICK_MS = 1000
 
-// The band is a small strip: each mood has its own height there (SVGS[mood].bandHeight), its width
-// following its own shape. Left unset, the app stretches her to the band's width.
+// The band draws every mood BAND_HEIGHT_PX tall, its width following its own
+// shape. Left unset, the app stretches her to the band's width.
 
 // Bump the tag when Pose changes shape: it declines what an older version stored.
 const pose = atom(
@@ -36,10 +41,13 @@ let stopTicking: (() => void) | undefined
 function moodFor(idleMs: number): Mood {
   if (idleMs < STRETCH_AFTER_MS) return 'napping'
   if (idleMs < LONG_IDLE_AFTER_MS) return 'stretching'
-  const cycle = WHEEL_SPELL_MS + WANDER_SPELL_MS
-  const intoCycle = (idleMs - LONG_IDLE_AFTER_MS) % cycle
+  let intoCycle = (idleMs - LONG_IDLE_AFTER_MS) % CYCLE_MS
+  for (const [mood, ms] of LONG_IDLE_SPELLS) {
+    if (intoCycle < ms) return mood
+    intoCycle -= ms
+  }
 
-  return intoCycle < WHEEL_SPELL_MS ? 'wheel' : 'wandering'
+  return 'wheel'
 }
 
 // Never awaited by a hook that gates the prompt: the cat must not block you.
@@ -74,7 +82,7 @@ async function drawCat($: EngineInterface, e: RenderInput, isBand: boolean) {
   const art = SVGS[mood]
   return (
     <Box flexDirection="column">
-      <Svg key={mood} source={art.source} alt={art.alt} height={isBand ? art.bandHeight : undefined} />
+      <Svg key={mood} source={art.source} alt={art.alt} height={isBand ? BAND_HEIGHT_PX : undefined} />
       <Text dimColor>{CAPTIONS[mood]}</Text>
     </Box>
   )

@@ -248,15 +248,47 @@ const WANDERING = (() => {
   )
 })()
 
-/** `bandHeight` is how tall she is drawn in the band above the prompt, in px. */
-export const SVGS: Record<Mood, { source: string; alt: string; bandHeight: number }> = {
-  napping: { source: NAPPING, alt: 'Sabrina, a black cat, curled up asleep', bandHeight: 72 },
-  stretching: { source: STRETCHING, alt: 'Sabrina sitting up with a big yawn', bandHeight: 84 },
-  wheel: { source: WHEEL, alt: 'Sabrina running on her cat wheel', bandHeight: 120 },
+// ---- Playing: swatting a toy on a string ------------------------------------
+
+/** How long one play loop (four swats and a pounce) takes, in ms. */
+export const PLAY_LOOP_MS = 4800
+
+const PLAYING = (() => {
+  const px = 150 // where the string hangs from
+  const toy =
+    `<line x1="${px}" y1="-30" x2="${px}" y2="40" stroke="${LINE}" stroke-width="1"/>` +
+    `<g transform="translate(${px} 44)">` +
+    `<path d="M0 -2 q-9 -8 -14 -2 M0 -2 q-3 -12 -9 -11 M0 -2 q8 -9 13 -4" fill="none" stroke="#7fc8c3" stroke-width="2.2" stroke-linecap="round"/>` +
+    `<circle r="6.5" fill="${PINK}"/><circle cx="-2" cy="-2" r="2" fill="#fff" opacity=".5"/></g>`
+  const swing = (dur: number) =>
+    `<animateTransform attributeName="transform" type="rotate" values="-32 ${px} -30;26 ${px} -30;-32 ${px} -30" keyTimes="0;.5;1" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1" dur="${dur}s" repeatCount="indefinite"/>`
+  // a front paw reaching up and batting, quicker than the toy swings
+  const paw =
+    `<g>${limb('M20 -2 L34 -22', 5)}<circle cx="34" cy="-22" r="3.4" fill="${FUR}" stroke="${RIM}" stroke-width="1"/>` +
+    `<animateTransform attributeName="transform" type="rotate" values="20 20 -2;-30 20 -2;20 20 -2" dur=".6s" repeatCount="indefinite"/></g>`
+  const loop = PLAY_LOOP_MS / 1000
+
+  return svg(
+    220,
+    128,
+    `<line x1="6" y1="${FLOOR_Y}" x2="214" y2="${FLOOR_Y}" stroke="${WHISKER}" stroke-width="1.2" opacity=".5"/>` +
+      `<g>${toy}${swing(1.2)}</g>` +
+      // reared up on her back feet; once a loop she springs at the toy
+      `<g transform="translate(82 76)"><g>` +
+      `<animateTransform attributeName="transform" type="translate" values="0 0;0 0;18 -26;30 0;0 0" keyTimes="0;.72;.8;.88;1" dur="${loop}s" repeatCount="indefinite"/>` +
+      `<g transform="rotate(-24 -14 20)">${sideCat(0)}${paw}</g></g></g>`,
+    -30,
+  )
+})()
+
+export const SVGS: Record<Mood, { source: string; alt: string }> = {
+  napping: { source: NAPPING, alt: 'Sabrina, a black cat, curled up asleep' },
+  stretching: { source: STRETCHING, alt: 'Sabrina sitting up with a big yawn' },
+  wheel: { source: WHEEL, alt: 'Sabrina running on her cat wheel' },
+  playing: { source: PLAYING, alt: 'Sabrina reared up, batting at a toy on a string' },
   wandering: {
     source: WANDERING,
     alt: 'Sabrina wandering round a little room, hopping on a couch, a table and a chair',
-    bandHeight: 112,
   },
 }
 
@@ -266,6 +298,7 @@ export const KAOMOJI: Record<Mood, string> = {
   napping: '(=^ᵕ ω ᵕ^=) ᶻᶻ',
   stretching: '～(=^‥^)ノ  *yawn*',
   wheel: '◜(=^･ω･^=)◞ ⟳',
+  playing: '(=^･ω･^=)ﾉ彡 ~✿',
   wandering: 'ฅ(=^･ω･^=)ฅ →',
 }
 
@@ -273,5 +306,9 @@ export const CAPTIONS: Record<Mood, string> = {
   napping: 'Sabrina is napping.',
   stretching: 'Sabrina stretches and yawns.',
   wheel: 'Sabrina is running on her wheel!',
+  playing: 'Sabrina is playing with her toy!',
   wandering: 'Sabrina is wandering about.',
 }
+
+/** Every mood is drawn this tall in the band, so the band never changes size. */
+export const BAND_HEIGHT_PX = 120

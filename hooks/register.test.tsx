@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { KAOMOJI, SVGS, WANDER_LOOP_MS } from './art'
+import { BAND_HEIGHT_PX, KAOMOJI, SVGS, WANDER_LOOP_MS } from './art'
 
 const BAND = {
   plugin: 'sabrina-cat',
@@ -21,7 +21,7 @@ test('she naps in the band as an SVG on graphical surfaces', async ($, on) => {
     const ui = await $.ui.mount({ ...BAND, surface })
     const art = await ui.find({ type: 'Svg' })
     expect(art).toBeTruthy()
-    expect(art?.props.height).toBe(72)
+    expect(art?.props.height).toBe(BAND_HEIGHT_PX)
     expect((await ui.find({ type: 'Text', text: /napping/ }))?.text).toBe('Sabrina is napping.')
     await ui.unmount()
   }
@@ -66,4 +66,13 @@ test('her walk through the room is a well-formed, looping animation', () => {
   // she ends where she began, so the loop has no jump
   expect(values[values.length - 1]).toBe(values[0])
   expect(WANDER_LOOP_MS).toBeGreaterThan(10_000)
+})
+
+test('every mood has a drawing, a caption and a terminal face', () => {
+  const moods = Object.keys(SVGS)
+  expect(moods).toContain('playing')
+  for (const mood of moods) {
+    expect(SVGS[mood as keyof typeof SVGS].source.startsWith('<svg')).toBe(true)
+    expect(KAOMOJI[mood as keyof typeof KAOMOJI]).toBeTruthy()
+  }
 })
