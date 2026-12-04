@@ -6,6 +6,9 @@ import {
   BAND_HEIGHT_PX,
   CAPTIONS,
   KAOMOJI,
+  PERCH,
+  PERCH_KAOMOJI,
+  PERCHED_CAPTION,
   PLAY_LOOP_MS,
   REACTION_CAPTIONS,
   REACTION_KAOMOJI,
@@ -44,7 +47,19 @@ const LONG_IDLE_SPELLS: [Mood, number][] = [
 ]
 const CYCLE_MS = LONG_IDLE_SPELLS.reduce((sum, [, ms]) => sum + ms, 0)
 
+// Cat moments. While you type, 1 in BAT_ONE_IN keystrokes (and never twice in
+// BAT_COOLDOWN_MS) she wakes to bat at your cursor. 1 in PERCH_ONE_IN turns she
+// hops onto Claude's thinking line until the reply is done.
+const BAT_MS = 2_500
+const BAT_ONE_IN = 20
+const BAT_COOLDOWN_MS = 90_000
+const PERCH_ONE_IN = 3
+
 const TICK_MS = 1000
+
+// A roll of 1 in `n`, read off which nth of a second it happens in: as random
+// as a person's timing, and coarse enough for a clock ticking in 16ms steps.
+const rollOneIn = (now: number, n: number) => Math.floor(now / (1000 / n)) % n === 0
 
 // The band draws every mood BAND_HEIGHT_PX tall, its width following its own
 // shape. Left unset, the app stretches her to the band's width.
@@ -62,6 +77,9 @@ const reaction = atom(
   { shape: 'reaction-1' },
 )
 
+// True while she has hopped off the band onto Claude's thinking line.
+const isPerched = atom({ plugin: 'sabrina-cat', key: 'isPerched' } as const, false)
+
 // Module variables start over on a reload, which only means she naps again.
 let lastActiveAt = Date.now()
 let isWorking = false
@@ -69,6 +87,7 @@ let currentMood: Mood = 'napping'
 let stopTicking: (() => void) | undefined
 let reacting: Reacting = { kind: 'none', until: 0 }
 let pokes: number[] = []
+let lastBatAt = 0
 
 function moodFor(idleMs: number): Mood {
   if (idleMs < STRETCH_AFTER_MS) return 'napping'
@@ -116,7 +135,7 @@ async function pet($: EngineInterface) {
     pokes = []
     return setReaction($, { kind: 'annoyed', until: now + ANNOYED_MS })
   }
-  if (Math.floor(now / (1000 / IGNORE_ONE_IN)) % IGNORE_ONE_IN === 0) {
+  if (rollOneIn(now, IGNORE_ONE_IN)) {
     return setReaction($, { kind: 'ignore', until: now + IGNORE_MS })
   }
 
@@ -132,15 +151,43 @@ async function endReactionIfDue($: EngineInterface, now: number) {
   return setReaction($, { kind: 'none', until: 0 })
 }
 
+// ---- Cat moments -------------------------------------------------------------
+
+// A keystroke. Never awaited by the prompt's hook.
+async function maybeBat($: EngineInterface) {
+  if (reacting.kind !== 'none') return
+  const now = await $.clock.now()
+  if (now - lastBatAt < BAT_COOLDOWN_MS || !rollOneIn(now, BAT_ONE_IN)) return
+  lastBatAt = now
+  await setReaction($, { kind: 'bat', until: now + BAT_MS })
+}
+
+// A prompt sent: perhaps she hops onto Claude's thinking line. Not if she has
+// stalked off in a huff.
+async function maybePerch($: EngineInterface) {
+  if (reacting.kind === 'annoyed' || reacting.kind === 'away') return
+  const now = await $.clock.now()
+  if (rollOneIn(now, PERCH_ONE_IN)) await update($, isPerched, () => true)
+}
+
 // ---- Drawing -----------------------------------------------------------------
 
 async function drawCat($: EngineInterface, e: RenderInput, isBand: boolean) {
   const { mood } = await read($, pose)
   const { kind } = await read($, reaction)
-  const own = kind === 'purr' || kind === 'annoyed' || kind === 'away' ? kind : undefined
-  const caption =
-    kind === 'none' ? CAPTIONS[mood] : REACTION_CAPTIONS[kind]
-  const canPet = kind !== 'annoyed' && kind !== 'away'
+  const perched = await read($, isPerched)
+  const own =
+    kind === 'purr' || kind === 'annoyed' || kind === 'away' || kind === 'bat'
+      ? kind
+      : perched
+        ? 'away' // her spot is empty: she's sitting on Claude's work
+        : undefined
+  const caption = perched
+    ? PERCHED_CAPTION
+    : kind === 'none'
+      ? CAPTIONS[mood]
+      : REACTION_CAPTIONS[kind]
+  const canPet = !perched && kind !== 'annoyed' && kind !== 'away'
 
   if (e.surface === 'terminal') {
     const { Box, Button, Text } = $.ui.resolve(e)
@@ -178,6 +225,8 @@ export const register: Register = on => {
       description: 'Open the big pane where Sabrina the cat lives',
     })
     noteActivity($)
+    // a new session has no turn running, so she can't still be perched on one
+    await update($, isPerched, () => false)
 
     stopTicking?.()
     const timer = $.clock.every(TICK_MS, () => void tick($))
@@ -186,22 +235,45 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Anything you do counts as activity.
+  // Anything you do counts as activity. None of these hooks waits on the cat.
   on('prompt.change', async ($, e, next) => {
     noteActivity($)
+    void maybeBat($).catch(() => {})
     return next(e)
   })
 
   on('prompt.submit', async ($, e, next) => {
     noteActivity($)
     isWorking = true
+    void maybePerch($).catch(() => {})
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     isWorking = false
     noteActivity($)
+    // the reply is done: she hops back down to her band
+    void update($, isPerched, () => false).catch(() => {})
     return next(e)
+  })
+
+  // Perched on Claude's thinking line, beside the line itself, which keeps its
+  // elapsed time and tokens. The terminal has no SVG: she sits after the words.
+  on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
+    if (!(await read($, isPerched))) return next(e)
+
+    if (e.surface === 'terminal') {
+      return next({ ...e, props: { ...e.props, suffix: `… ${PERCH_KAOMOJI}` } })
+    }
+
+    const { Box, Svg } = $.ui.resolve(e)
+    const line = await next(e)
+    return (
+      <Box flexDirection="row" alignItems="center" gap={1}>
+        <Svg key="perch" source={PERCH.source} alt={PERCH.alt} height={PERCH.heightPx} />
+        {line}
+      </Box>
+    )
   })
 
   on('command.run', { command: 'sabrina' }, async $ => {

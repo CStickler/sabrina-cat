@@ -8,11 +8,11 @@ export type Pose = { mood: Mood }
  * purr, annoyed and away draw their own picture; ignore and back keep her
  * mood's picture with a different caption.
  */
-export type ReactionKind = 'none' | 'purr' | 'ignore' | 'annoyed' | 'away' | 'back'
+export type ReactionKind = 'none' | 'purr' | 'ignore' | 'annoyed' | 'away' | 'back' | 'bat'
 export type Reacting = { kind: ReactionKind; until: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'sabrina-cat': { pose: Shaped<Pose>; reaction: Shaped<Reacting> }
+    'sabrina-cat': { pose: Shaped<Pose>; reaction: Shaped<Reacting>; isPerched: boolean }
   }
 }

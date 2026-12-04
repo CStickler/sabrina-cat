@@ -331,7 +331,7 @@ export const BAND_HEIGHT_PX = 120
 
 // ---- Reactions to the Pet button --------------------------------------------
 
-export type Reaction = 'purr' | 'annoyed' | 'away'
+export type Reaction = 'purr' | 'annoyed' | 'away' | 'bat'
 
 // Sitting up, facing you. `tail` is an animateTransform for the tail, about its
 // root at (84, 104); `extra` is drawn last, over her.
@@ -397,22 +397,64 @@ const AWAY = svg(
   -30,
 )
 
+// ---- Cat moments ------------------------------------------------------------
+
+// Batting at the cursor: sitting up, wide awake, one paw swiping at a blinking
+// text cursor that jolts when she connects.
+const BAT = svg(
+  150,
+  118,
+  sitting(
+    'open',
+    '',
+    tailSway('0;-14;0', 0.9),
+    `<g>${limb('M76 80 L100 64', 5)}<circle cx="100" cy="64" r="3.6" fill="${FUR}" stroke="${RIM}" stroke-width="1"/>` +
+      `<animateTransform attributeName="transform" type="rotate" values="30 76 80;-12 76 80;30 76 80" keyTimes="0;.3;1" dur=".9s" repeatCount="indefinite"/></g>` +
+      `<rect x="112" y="48" width="3" height="22" fill="${LINE}">` +
+      `<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.5;.5;1" dur=".9s" repeatCount="indefinite"/>` +
+      `<animateTransform attributeName="transform" type="translate" values="0 0;0 0;7 -2;0 0" keyTimes="0;.28;.36;1" dur=".9s" repeatCount="indefinite"/></rect>`,
+  ),
+)
+
+/** Perched on Claude's thinking line: a loaf with her tail hanging over the edge. */
+export const PERCH = {
+  source: svg(
+    104,
+    58,
+    `<g>${limb('M80 42 C88 46 88 54 84 58', 4)}` +
+      `<animateTransform attributeName="transform" type="rotate" values="0 80 42;-18 80 42;0 80 42" dur="2.4s" repeatCount="indefinite"/></g>` +
+      `<ellipse cx="56" cy="38" rx="28" ry="13" ${furred}/>` +
+      `<g transform="translate(30 30) scale(.62) translate(-30 -30)">${head(30, 30, 'open')}</g>`,
+    -8,
+  ),
+  alt: "Sabrina perched on Claude's thinking line, tail dangling",
+  heightPx: 34,
+}
+
+export const PERCH_KAOMOJI = 'ฅ(=^･ω･^=)ฅ'
+export const PERCHED_CAPTION = "Sabrina is sitting on Claude's work."
+
+// ---- What each reaction looks like (after every drawing it names) -----------
+
 export const REACTION_SVGS: Record<Reaction, { source: string; alt: string }> = {
   purr: { source: PURR, alt: 'Sabrina purring happily, eyes shut, hearts floating up' },
   annoyed: { source: ANNOYED, alt: 'Sabrina glaring, her tail flicking in annoyance' },
   away: { source: AWAY, alt: 'An empty floor with paw prints leading away' },
+  bat: { source: BAT, alt: 'Sabrina swatting at a blinking text cursor' },
 }
 
 export const REACTION_KAOMOJI: Record<Reaction, string> = {
   purr: '(=^ᵕᴗᵕ^=) ♡ prrr',
   annoyed: '(=^｀ω´^=) hmph ~',
   away: '  ฅ  ฅ  ฅ →',
+  bat: '(=^ΦωΦ^=)ﾉ彡 |',
 }
 
 export const REACTION_CAPTIONS = {
   purr: 'Sabrina purrs.',
   annoyed: 'Sabrina flicks her tail. Hmph.',
   away: "Sabrina has stalked off. She'll be back.",
+  bat: 'Sabrina bats at your typing!',
   ignore: 'Sabrina ignores you.',
   back: 'Sabrina strolls back in, tail high.',
 } as const

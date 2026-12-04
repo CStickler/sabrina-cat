@@ -104,3 +104,45 @@ test('sometimes she ignores you entirely', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /ignores/ }))?.text).toBe('Sabrina ignores you.')
   await ui.unmount()
 })
+
+// At 100.000s both rolls come up: 1-in-3 for perching, 1-in-20 for batting.
+const LUCKY_NOW = 100_000
+
+const SPINNER = {
+  plugin: 'sabrina-cat',
+  component: 'Spinner',
+  props: { word: 'Pondering', message: null, suffix: '…', mode: 'thinking' },
+} as const
+
+test('she hops onto the thinking line, and back when the reply is done', async ($, on) => {
+  on('clock.now', () => ({ value: LUCKY_NOW }))
+  on('prompt.submit', (_, e) => e)
+  on('turn.complete', () => ({ text: '' }))
+  await $.prompt.submit({ text: 'hello' })
+
+  const line = await $.ui.mount({ ...SPINNER, surface: 'vscode' })
+  expect((await line.find({ type: 'Svg' }))?.props.alt).toMatch(/thinking line/)
+  await line.unmount()
+
+  const band = await $.ui.mount({ ...BAND, surface: 'vscode' })
+  expect((await band.find({ type: 'Text', text: /Claude's work/ }))?.text).toBe(
+    "Sabrina is sitting on Claude's work.",
+  )
+  expect(await band.find({ type: 'Button' })).toBeUndefined()
+  await band.unmount()
+
+  await $.turn.complete({ answer: 'done', durationMs: 900, isAborted: false, turnId: 't1', reason: 'answer' })
+  const after = await $.ui.mount({ ...SPINNER, surface: 'vscode' })
+  expect(await after.find({ type: 'Svg' })).toBeFalsy()
+  await after.unmount()
+})
+
+test('while you type she may bat at your cursor', async ($, on) => {
+  on('clock.now', () => ({ value: LUCKY_NOW }))
+  on('prompt.change', (_, e) => e)
+  await $.prompt.change({ text: 'h', cursor: 1, origin: { kind: 'typing' } })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ type: 'Text', text: /bats/ }))?.text).toBe('Sabrina bats at your typing!')
+  await band.unmount()
+})
