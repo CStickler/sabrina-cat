@@ -6,5 +6,6 @@
   "homepage": "https://github.com/CStickler/sabrina-cat",
   "repository": "https://github.com/CStickler/sabrina-cat",
   "license": "MIT",
+  "types": "./types/index.d.ts",
   "keywords": ["cat", "pet", "pane", "ascii", "fun"]
 }
