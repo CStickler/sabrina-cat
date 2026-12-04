@@ -24,6 +24,10 @@ claude plugin install sabrina-cat --marketplace CStickler/sabrina-cat
 In the desktop app, click **+** next to the prompt box, then **Plugins**,
 **Add marketplace** with `CStickler/sabrina-cat`, then **Add plugin**.
 
+**VS Code:** `/plugin` doesn't run in the VS Code extension. Install from a
+terminal and pick the **user** scope (the shell line takes `--scope user`), so
+every session gets her, then start a new session in VS Code.
+
 ## What she does
 
 - **Naps** while you type and while Claude works.
